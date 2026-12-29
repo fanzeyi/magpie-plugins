@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { fitOf } from "./index.mjs"
+import { chatKey, fitOf, parkedPrefixMatches } from "./index.mjs"
 import { mcpToolsOf } from "./tools.mjs"
 
 // plugins#3041: the same tools, once as the client wrote them and once with
@@ -43,4 +43,42 @@ test("fitOf keeps an array's order inside a schema apart", () => {
   const two = structuredClone(one)
   two.tools[0].function.parameters.required = ["b", "a"]
   expect(fitOf("m", mcpToolsOf(two))).not.toBe(fitOf("m", mcpToolsOf(one)))
+})
+
+test("chatKey and parkedPrefixMatches match image parts and tool args regardless of JSON key order", () => {
+  const waitingMessages = [
+    { role: "system", content: "be helpful" },
+    {
+      role: "user",
+      content: [
+        { type: "text", text: "inspect screenshot" },
+        { type: "image_url", image_url: { url: "data:image/png;base64,AAAA", detail: "high" } },
+      ],
+    },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "call_1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "a.ts", limit: 10 }) } }],
+    },
+    { role: "tool", tool_call_id: "call_1", content: "ok" },
+  ]
+  const continuation = [
+    ...sorted(waitingMessages),
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "call_2", type: "function", function: { name: "bash", arguments: JSON.stringify({ command: "ls" }) } }],
+    },
+    { role: "tool", tool_call_id: "call_2", content: "done" },
+  ]
+  // Also flip key order inside serialized tool_calls[].function.arguments
+  continuation[2].tool_calls[0].function.arguments = JSON.stringify({ limit: 10, path: "a.ts" })
+
+  expect(chatKey(sorted(waitingMessages))).toBe(chatKey(waitingMessages))
+  expect(parkedPrefixMatches(waitingMessages, continuation, [], 4)).toBe(true)
+
+  // Real image change still mismatches
+  const changedImg = structuredClone(continuation)
+  changedImg[1].content[1].image_url.url = "data:image/png;base64,BBBB"
+  expect(parkedPrefixMatches(waitingMessages, changedImg, [], 4)).toBe(false)
 })

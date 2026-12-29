@@ -5097,17 +5097,17 @@ const brainOf = (home) => path.join(home, ".gemini", "antigravity-cli", "brain")
 // file by its bytes' hash
 function contentKey(c) {
   if (typeof c === "string") return c.trim()
-  if (!Array.isArray(c)) return c == null ? "" : JSON.stringify(c)
+  if (!Array.isArray(c)) return c == null ? "" : stableJSON(c)
   const text = (p) => p?.type === "text" || p?.type === "input_text"
   if (c.every(text)) return c.map((p) => String(p.text ?? "")).join("\n").trim()
   return c.map((p) => {
     if (text(p)) return String(p.text ?? "").trim()
     const { cache_control, ...rest } = p ?? {}
-    return { [String(p?.type)]: sha(JSON.stringify(rest)) }
+    return { [String(p?.type)]: sha(stableJSON(rest)) }
   })
 }
 
-const argsKey = (a) => { try { return JSON.stringify(JSON.parse(a)) } catch { return String(a ?? "") } }
+const argsKey = (a) => { try { return stableJSON(JSON.parse(a)) } catch { return String(a ?? "") } }
 
 // a message as a chat is kept under it: its role, content, calls and the
 // call it answers, nothing a client adds beside them (reasoning, cache
