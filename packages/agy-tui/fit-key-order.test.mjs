@@ -82,3 +82,55 @@ test("chatKey and parkedPrefixMatches match image parts and tool args regardless
   changedImg[1].content[1].image_url.url = "data:image/png;base64,BBBB"
   expect(parkedPrefixMatches(waitingMessages, changedImg, [], 4)).toBe(false)
 })
+
+test("fitOf matches across key orders for schemas that generate hint descriptions (oneOf, additionalProperties, patternProperties, object enum/const)", () => {
+  const complex = {
+    tools: [
+      {
+        type: "function",
+        function: {
+          name: "union_tool",
+          description: "Union test",
+          parameters: {
+            type: "object",
+            properties: {
+              arg: {
+                oneOf: [
+                  { type: "object", required: ["z"], properties: { z: { type: "string" }, a: { type: "number" } } },
+                  { type: "object", required: ["b"], properties: { b: { type: "boolean" } } },
+                ],
+              },
+              extra: {
+                type: "object",
+                additionalProperties: {
+                  type: "object",
+                  properties: { z: { type: "string" }, a: { type: "number" } },
+                },
+              },
+              pats: {
+                type: "object",
+                patternProperties: {
+                  "^z_": { type: "string" },
+                  "^a_": { type: "number" },
+                  "(?=z_bad)": { type: "string" },
+                  "(?=a_bad)": { type: "number" },
+                },
+              },
+              objEnum: {
+                enum: [{ z: 1, a: 2 }, { y: 3, b: 4 }],
+              },
+              objConst: {
+                const: { z: 1, a: 2 },
+              },
+            },
+          },
+        },
+      },
+    ],
+  }
+  const a = mcpToolsOf(complex)
+  const b = mcpToolsOf(sorted(complex))
+  expect(fitOf("gemini-4-neon-medium", b)).toBe(fitOf("gemini-4-neon-medium", a))
+  // Emitted schema preserves original key order for agy while hints stay canonical
+  expect(Object.keys(a[0].inputSchema.properties)).toEqual(["arg", "extra", "pats", "objEnum", "objConst"])
+})

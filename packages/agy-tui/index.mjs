@@ -3198,10 +3198,13 @@ export function fitOf(model, tools) {
 // spare keyed by JSON.stringify's order was lost when the order changed
 // (plugins#3041). Arrays keep their order.
 function stableJSON(value) {
-  return JSON.stringify(value, (_key, v) =>
-    v && typeof v === "object" && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype
+  return JSON.stringify(value, (_key, v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return v
+    const proto = Object.getPrototypeOf(v)
+    return proto === Object.prototype || proto === null
       ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
-      : v)
+      : v
+  })
 }
 
 async function takeSpare(key, signal = null) {
