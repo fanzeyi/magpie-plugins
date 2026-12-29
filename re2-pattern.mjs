@@ -586,7 +586,7 @@ export function sanitizePatternFields(node) {
       else dropped.push(key)
     }
     if (dropped.length) {
-      appendHint(node, `dropped patternProperties: ${dropped.join(", ")}`)
+      appendHint(node, `dropped patternProperties: ${dropped.sort().join(", ")}`)
     }
     if (Object.keys(next).length) {
       node.patternProperties = next

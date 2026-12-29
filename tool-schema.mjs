@@ -180,13 +180,25 @@ function structuralFallback(schema, hint) {
   return { description: hint }
 }
 
+function stableStringify(value) {
+  return JSON.stringify(value, (_key, v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return v
+    const proto = Object.getPrototypeOf(v)
+    return proto === Object.prototype || proto === null
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v
+  })
+}
+
+const byKey = ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)
+
 function summarizeSchema(schema, depth = 0) {
   if (!isObject(schema)) return schema === false ? "never" : "any"
   if (Array.isArray(schema.enum) && schema.enum.length) {
-    const shown = schema.enum.slice(0, 12).map((v) => JSON.stringify(v)).join(" | ")
+    const shown = schema.enum.slice(0, 12).map((v) => stableStringify(v)).join(" | ")
     return schema.enum.length > 12 ? `${shown} | ...` : shown
   }
-  if (schema.const !== undefined) return JSON.stringify(schema.const)
+  if (schema.const !== undefined) return stableStringify(schema.const)
   const types = Array.isArray(schema.type) ? schema.type : typeof schema.type === "string" ? [schema.type] : []
   const rawType = types.length ? types.join("|") : undefined
   const nullable = types.includes("null")
@@ -194,7 +206,7 @@ function summarizeSchema(schema, depth = 0) {
   if ((!rawType || (nonNullTypes.length === 1 && nonNullTypes[0] === "object")) && isObject(schema.properties)) {
     if (depth >= 2) return rawType || "object"
     const req = new Set(Array.isArray(schema.required) ? schema.required : [])
-    const entries = Object.entries(schema.properties)
+    const entries = Object.entries(schema.properties).sort(byKey)
     const shown = entries.slice(0, 8).map(([k, v]) => `${k}${req.has(k) ? "" : "?"}: ${summarizeSchema(v, depth + 1)}`)
     if (entries.length > 8) shown.push("...")
     const body = `{ ${shown.join(", ")} }`
@@ -332,7 +344,7 @@ function unionPrimitiveBranches(nonNull, family, hasNull) {
     const values = [...new Set(literals.flat().filter((v) => v !== null))]
     out.enum = hasNull ? [...values, null] : values
   } else if (literals.some(Boolean)) {
-    const known = [...new Set(literals.filter(Boolean).flat())].slice(0, 12).map((v) => JSON.stringify(v)).join(", ")
+    const known = [...new Set(literals.filter(Boolean).flat())].slice(0, 12).map((v) => stableStringify(v)).join(", ")
     appendHint(out, `Known values include: ${known}`)
   }
 
@@ -473,7 +485,7 @@ function lowerUnionKey(out, key) {
 function constConflict(out) {
   if (!Array.isArray(out.enum)) return
   if (!out.enum.includes(out.const)) {
-    appendHint(out, `Conflicting const and enum constraints; const is ${JSON.stringify(out.const)}.`)
+    appendHint(out, `Conflicting const and enum constraints; const is ${stableStringify(out.const)}.`)
   }
   delete out.enum
 }
@@ -675,7 +687,7 @@ export function expandToolSchema(root) {
       appendHint(out, `Additional properties: ${summarizeSchema(out.additionalProperties)}`)
     }
     if (isObject(out.patternProperties) && Object.keys(out.patternProperties).length > 0) {
-      const shown = Object.entries(out.patternProperties).slice(0, 6).map(([pat, val]) => `${pat}: ${summarizeSchema(val)}`)
+      const shown = Object.entries(out.patternProperties).sort(byKey).slice(0, 6).map(([pat, val]) => `${pat}: ${summarizeSchema(val)}`)
       appendHint(out, `Pattern properties: ${shown.join(", ")}`)
     }
 

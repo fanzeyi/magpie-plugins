@@ -22,6 +22,16 @@ const refuse = (message) => Object.assign(new Error(message), { status: 400 })
 export const SHAPE_REFUSED_HEADER = "X-Magpie-Shape-Refused"
 export const unfit = (message) => Object.assign(refuse(message), { headers: { [SHAPE_REFUSED_HEADER]: "1" } })
 
+function stableStringify(value) {
+  return JSON.stringify(value, (_key, v) => {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return v
+    const proto = Object.getPrototypeOf(v)
+    return proto === Object.prototype || proto === null
+      ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]]))
+      : v
+  })
+}
+
 function appendSchemaHint(node, hint) {
   if (!hint) return
   if (typeof node.description === "string" && node.description.trim()) {
@@ -168,14 +178,14 @@ function sanitizeInputSchema(schema) {
       out.enum.some((item) => typeof item !== "string" || item.length === 0)
     if (invalidEnum) {
       if (out.enum.length) {
-        appendSchemaHint(out, `Allowed values: ${out.enum.map((item) => JSON.stringify(item)).join(", ")}`)
+        appendSchemaHint(out, `Allowed values: ${out.enum.map((item) => stableStringify(item)).join(", ")}`)
       }
       delete out.enum
     }
   }
 
   if (out.const !== undefined && (typeof out.const !== "string" || out.const.length === 0 || (resolvedType && resolvedType !== "string"))) {
-    appendSchemaHint(out, `Must equal: ${JSON.stringify(out.const)}`)
+    appendSchemaHint(out, `Must equal: ${stableStringify(out.const)}`)
     delete out.const
   }
 
